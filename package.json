@@ -4,7 +4,7 @@
   "description": "ZenTao CLI for AI Agent",
   "type": "module",
   "bin": {
-    "zentao-cli": "./bin/zentao.js"
+    "zentao-cli": "bin/zentao.js"
   },
   "scripts": {
     "start": "node ./bin/zentao.js"
