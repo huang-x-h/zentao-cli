@@ -13,12 +13,18 @@ function output(data, format) {
   } else if (format === 'table') {
     if (Array.isArray(data) && data.length > 0) {
       const keys = Object.keys(data[0]);
-      const widths = keys.map(k => Math.max(k.length, ...data.map(d => String(d[k] || '').length)));
+      const widths = keys.map(k => Math.max(k.length, ...data.map(d => String(d[k] ?? '').length)));
       console.log(keys.map((k, i) => k.padEnd(widths[i])).join(' | '));
       console.log(widths.map(w => '-'.repeat(w)).join('-+-'));
       data.forEach(row => {
-        console.log(keys.map((k, i) => String(row[k] || '').padEnd(widths[i])).join(' | '));
+        console.log(keys.map((k, i) => String(row[k] ?? '').padEnd(widths[i])).join(' | '));
       });
+    } else if (data && typeof data === 'object' && !Array.isArray(data)) {
+      const rows = Object.entries(data).map(([key, value]) => ({ field: key, value: value ?? '' }));
+      const widths = [Math.max(5, ...rows.map(row => row.field.length)), Math.max(5, ...rows.map(row => String(row.value).length))];
+      console.log('field'.padEnd(widths[0]) + ' | ' + 'value'.padEnd(widths[1]));
+      console.log(widths.map(w => '-'.repeat(w)).join('-+-'));
+      rows.forEach(row => console.log(row.field.padEnd(widths[0]) + ' | ' + String(row.value).padEnd(widths[1])));
     } else {
       console.log(JSON.stringify(data, null, 2));
     }
@@ -51,8 +57,8 @@ program.command('login').description('login')
   .action(async (account, password) => {
     try {
       const result = await client.login(account, password);
-      console.log(result.success ? 'OK' : 'FAILED');
-      if (!result.success) process.exit(1);
+      if (!result.success) { console.error('FAILED: ' + (result.message || '登录失败')); process.exit(1); }
+      console.log('OK');
     } catch (e) { console.error('Failed:', e.message); process.exit(1); }
   });
 
@@ -111,9 +117,9 @@ program.command('stories').description('stories')
     try {
       let stories;
       if (opts.build) {
-        stories = await client.listStoriesByBuild(opts.build, { limit: opts.limit });
+        stories = await client.listStoriesByBuild(opts.build, { limit: opts.limit, status: opts.status });
       } else if (productId) {
-        stories = await client.listStories(productId, { status: opts.status, plan: opts.plan, openedBy: opts.openedBy });
+        stories = await client.listStories(productId, { status: opts.status, plan: opts.plan, openedBy: opts.openedBy, limit: opts.limit });
         if (opts.taskCount !== undefined) {
           const taskCountFilter = parseInt(opts.taskCount);
           stories = await Promise.all(stories.map(async function(s) {
@@ -141,17 +147,36 @@ program.command('bugs').description('bugs')
     try {
       let bugs;
       if (opts.build) {
-        bugs = await client.listBugsByBuild(opts.build, { limit: opts.limit });
+        bugs = await client.listBugsByBuild(opts.build, { limit: opts.limit, status: opts.status, severity: opts.severity });
       } else if (opts.product) {
         bugs = await client.listBugs(opts.product, {
           status: opts.status,
           severity: opts.severity,
-          type: opts.type
+          type: opts.type,
+          limit: opts.limit
         });
       } else {
         console.error('-p <productId> required'); process.exit(1);
       }
       output(bugs, opts.format);
+    } catch (e) { console.error('Failed:', e.message); process.exit(1); }
+  });
+
+program.command('bug').description('bug detail')
+  .argument('<id>', 'bug ID')
+  .option('-f, --format <type>', 'format', 'json')
+  .action(async (id, opts) => {
+    try {
+      output(await client.getBug(id), opts.format);
+    } catch (e) { console.error('Failed:', e.message); process.exit(1); }
+  });
+
+program.command('story').description('story detail')
+  .argument('<id>', 'story ID')
+  .option('-f, --format <type>', 'format', 'json')
+  .action(async (id, opts) => {
+    try {
+      output(await client.getStory(id), opts.format);
     } catch (e) { console.error('Failed:', e.message); process.exit(1); }
   });
 
